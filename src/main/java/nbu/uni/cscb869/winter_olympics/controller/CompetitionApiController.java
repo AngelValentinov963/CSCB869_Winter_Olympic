@@ -10,7 +10,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import nbu.uni.cscb869.winter_olympics.data.entity.Athlete;
+import nbu.uni.cscb869.winter_olympics.data.repository.ParticipationRepository;
+import nbu.uni.cscb869.winter_olympics.service.AthleteService;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 @RestController
 @RequestMapping("/api/competitions")
 @RequiredArgsConstructor
@@ -18,6 +23,8 @@ import java.util.List;
 public class CompetitionApiController {
 
     private final CompetitionService competitionService;
+    private final AthleteService athleteService;
+    private final ParticipationRepository participationRepository;
 
     // CREATE
     @PostMapping
@@ -87,6 +94,65 @@ public class CompetitionApiController {
 
         boolean unregistered = competitionService.unregisterAthlete(
                 competitionId, athleteId);
+
+        if (!unregistered) {
+            return ResponseEntity.notFound().build();
+        }
+
+        return ResponseEntity.ok(true);
+    }
+
+    @GetMapping("/my-registrations")
+    public ResponseEntity<List<Long>> getMyRegistrations(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        Athlete athlete =
+                athleteService.findByKeycloakId(jwt.getSubject());
+
+        List<Long> competitionIds = participationRepository
+                .findAllByAthleteId(athlete.getId())
+                .stream()
+                .map(participation ->
+                        participation.getCompetition().getId())
+                .toList();
+
+        return ResponseEntity.ok(competitionIds);
+    }
+
+    @PostMapping("/{competitionId}/register")
+    public ResponseEntity<Boolean> registerMyself(
+            @PathVariable Long competitionId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        Athlete athlete =
+                athleteService.findByKeycloakId(jwt.getSubject());
+
+        boolean registered = competitionService.registerAthlete(
+                competitionId,
+                athlete.getId()
+        );
+
+        if (!registered) {
+            return ResponseEntity
+                    .status(HttpStatus.CONFLICT)
+                    .body(false);
+        }
+
+        return ResponseEntity.ok(true);
+    }
+
+    @DeleteMapping("/{competitionId}/register")
+    public ResponseEntity<Boolean> unregisterMyself(
+            @PathVariable Long competitionId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        Athlete athlete =
+                athleteService.findByKeycloakId(jwt.getSubject());
+
+        boolean unregistered = competitionService.unregisterAthlete(
+                competitionId,
+                athlete.getId()
+        );
 
         if (!unregistered) {
             return ResponseEntity.notFound().build();

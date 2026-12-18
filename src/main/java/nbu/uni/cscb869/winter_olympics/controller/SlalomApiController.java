@@ -1,12 +1,64 @@
 package nbu.uni.cscb869.winter_olympics.controller;
 
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import nbu.uni.cscb869.winter_olympics.dto.SlalomRunDTO;
+import nbu.uni.cscb869.winter_olympics.dto.SlalomResultDTO;
+import nbu.uni.cscb869.winter_olympics.service.SlalomService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 
-@CrossOrigin(origins = "http://localhost:5173")
+import java.util.List;
+
 @RestController
+@RequestMapping("/api/slalom")
+@RequiredArgsConstructor
+@CrossOrigin(origins = "http://localhost:5173")
 public class SlalomApiController {
 
+    private final SlalomService slalomService;
 
+    // SUBMIT FIRST RUN
+    @PutMapping("/first-run")
+    public ResponseEntity<Void> submitFirstRun(
+            @Valid @RequestBody SlalomRunDTO dto
+    ) {
 
+        slalomService.submitFirstRun(dto);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // GET SECOND RUN START ORDER
+    @GetMapping("/competitions/{competitionId}/second-run-order")
+    public ResponseEntity<List<Long>> getSecondRunStartOrder(
+            @PathVariable Long competitionId
+    ) {
+
+        return ResponseEntity.ok(
+                slalomService.getSecondRunStartOrder(competitionId)
+        );
+    }
+
+    // SUBMIT SECOND RUN
+    @PutMapping("/second-run")
+    public ResponseEntity<Void> submitSecondRun(
+            @Valid @RequestBody SlalomRunDTO dto
+    ) {
+
+        slalomService.submitSecondRun(dto);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // GET FINAL RANKING
+    @GetMapping("/competitions/{competitionId}/ranking")
+    public ResponseEntity<List<SlalomResultDTO>> getFinalRanking(
+            @PathVariable Long competitionId
+    ) {
+
+        return ResponseEntity.ok(
+                slalomService.getFinalRanking(competitionId)
+        );
+    }
 }

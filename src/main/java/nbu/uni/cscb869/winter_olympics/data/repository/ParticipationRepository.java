@@ -3,6 +3,7 @@ package nbu.uni.cscb869.winter_olympics.data.repository;
 import nbu.uni.cscb869.winter_olympics.data.entity.Participation;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface ParticipationRepository
@@ -17,4 +18,8 @@ public interface ParticipationRepository
             Long competitionId,
             Long athleteId
     );
+
+    List<Participation> findAllByAthleteId(Long athleteId);
+
+    List<Participation> findAllByCompetitionId(Long competitionId);
 }
