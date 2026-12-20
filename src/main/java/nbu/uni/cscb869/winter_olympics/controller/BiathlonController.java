@@ -1,10 +1,10 @@
-
 package nbu.uni.cscb869.winter_olympics.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 import nbu.uni.cscb869.winter_olympics.dto.BiathlonInputDTO;
+import nbu.uni.cscb869.winter_olympics.dto.BiathlonParticipantDTO;
 import nbu.uni.cscb869.winter_olympics.dto.BiathlonResultDTO;
 import nbu.uni.cscb869.winter_olympics.service.BiathlonService;
 
@@ -20,12 +20,30 @@ public class BiathlonController {
 
     private final BiathlonService biathlonService;
 
-    // Enter skiing time
+    // ==========================================
+    // GET REGISTERED PARTICIPANTS
+    // ==========================================
+
+    @GetMapping("/competitions/{competitionId}/participants")
+    public ResponseEntity<List<BiathlonParticipantDTO>> getParticipants(
+            @PathVariable Long competitionId
+    ) {
+
+        return ResponseEntity.ok(
+                biathlonService.getParticipants(competitionId)
+        );
+    }
+
+    // ==========================================
+    // ENTER SKIING TIME
+    // ==========================================
+
     @PutMapping("/competitions/{competitionId}/athletes/{athleteId}/ski-time")
     public ResponseEntity<Void> enterSkiTime(
             @PathVariable Long competitionId,
             @PathVariable Long athleteId,
-            @RequestParam Double skiTime) {
+            @RequestParam Double skiTime
+    ) {
 
         biathlonService.enterSkiTime(
                 competitionId,
@@ -36,12 +54,16 @@ public class BiathlonController {
         return ResponseEntity.noContent().build();
     }
 
-    // Enter missed shots
+    // ==========================================
+    // ENTER MISSED SHOTS
+    // ==========================================
+
     @PutMapping("/competitions/{competitionId}/athletes/{athleteId}/misses")
     public ResponseEntity<Void> enterMisses(
             @PathVariable Long competitionId,
             @PathVariable Long athleteId,
-            @RequestParam Integer misses) {
+            @RequestParam Integer misses
+    ) {
 
         biathlonService.enterMisses(
                 competitionId,
@@ -52,11 +74,15 @@ public class BiathlonController {
         return ResponseEntity.noContent().build();
     }
 
-    // Submit complete biathlon result
+    // ==========================================
+    // SUBMIT COMPLETE BIATHLON RESULT
+    // ==========================================
+
     @PutMapping("/competitions/{competitionId}/results")
     public ResponseEntity<BiathlonResultDTO> submitResult(
             @PathVariable Long competitionId,
-            @Valid @RequestBody BiathlonInputDTO dto) {
+            @Valid @RequestBody BiathlonInputDTO dto
+    ) {
 
         BiathlonResultDTO result =
                 biathlonService.calculateAthleteFinalResult(
@@ -67,10 +93,14 @@ public class BiathlonController {
         return ResponseEntity.ok(result);
     }
 
-    // Get competition ranking
+    // ==========================================
+    // GET FINAL RANKING
+    // ==========================================
+
     @GetMapping("/competitions/{competitionId}/ranking")
     public ResponseEntity<List<BiathlonResultDTO>> getRanking(
-            @PathVariable Long competitionId) {
+            @PathVariable Long competitionId
+    ) {
 
         return ResponseEntity.ok(
                 biathlonService.calculateRanking(competitionId)

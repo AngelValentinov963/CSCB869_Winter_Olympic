@@ -2,6 +2,7 @@ package nbu.uni.cscb869.winter_olympics.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import nbu.uni.cscb869.winter_olympics.dto.SlalomParticipantDTO;
 import nbu.uni.cscb869.winter_olympics.dto.SlalomRunDTO;
 import nbu.uni.cscb869.winter_olympics.dto.SlalomResultDTO;
 import nbu.uni.cscb869.winter_olympics.service.SlalomService;
@@ -17,6 +18,18 @@ import java.util.List;
 public class SlalomApiController {
 
     private final SlalomService slalomService;
+    // ==========================================
+    // GET REGISTERED PARTICIPANTS
+    // ==========================================
+
+    @GetMapping("/competitions/{competitionId}/participants")
+    public ResponseEntity<List<SlalomParticipantDTO>> getParticipants(
+            @PathVariable Long competitionId
+    ) {
+        return ResponseEntity.ok(
+                slalomService.getParticipants(competitionId)
+        );
+    }
 
     // SUBMIT FIRST RUN
     @PutMapping("/first-run")

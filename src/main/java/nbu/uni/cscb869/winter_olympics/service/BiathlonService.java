@@ -1,18 +1,40 @@
 package nbu.uni.cscb869.winter_olympics.service;
 
-import nbu.uni.cscb869.winter_olympics.dto.BiathlonResultDTO;
 import nbu.uni.cscb869.winter_olympics.dto.BiathlonInputDTO;
+import nbu.uni.cscb869.winter_olympics.dto.BiathlonParticipantDTO;
+import nbu.uni.cscb869.winter_olympics.dto.BiathlonResultDTO;
 
 import java.util.List;
+
 public interface BiathlonService {
 
-    void enterSkiTime(Long competitionId, Long athleteId, Double skiTime);
+    // GET REGISTERED PARTICIPANTS
+    List<BiathlonParticipantDTO> getParticipants(
+            Long competitionId
+    );
 
-    void enterMisses(Long competitionId, Long athleteId, Integer misses);
+    // ENTER SKIING TIME
+    void enterSkiTime(
+            Long competitionId,
+            Long athleteId,
+            Double skiTime
+    );
 
-    List<BiathlonResultDTO> calculateRanking(Long competitionId);
+    // ENTER MISSED SHOTS
+    void enterMisses(
+            Long competitionId,
+            Long athleteId,
+            Integer misses
+    );
 
-    //calculate final result for a single athlete
-    BiathlonResultDTO calculateAthleteFinalResult(Long competitionId, BiathlonInputDTO dto);
+    // CALCULATE FINAL RESULT FOR A SINGLE ATHLETE
+    BiathlonResultDTO calculateAthleteFinalResult(
+            Long competitionId,
+            BiathlonInputDTO dto
+    );
 
+    // CALCULATE COMPETITION RANKING
+    List<BiathlonResultDTO> calculateRanking(
+            Long competitionId
+    );
 }

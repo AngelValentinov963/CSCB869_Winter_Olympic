@@ -1,6 +1,10 @@
 
 package nbu.uni.cscb869.winter_olympics.service.impl;
+import nbu.uni.cscb869.winter_olympics.dto.BiathlonParticipantDTO;
 
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import nbu.uni.cscb869.winter_olympics.data.entity.Athlete;
 import nbu.uni.cscb869.winter_olympics.data.entity.Competition.BiathlonCompetition;
@@ -32,6 +36,113 @@ public class BiathlonServiceImpl implements BiathlonService {
     private final CompetitionRepository competitionRepository;
     private final AthleteRepository athleteRepository;
     private final ParticipationRepository participationRepository;
+
+// ==========================================
+// GET REGISTERED PARTICIPANTS
+// ==========================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BiathlonParticipantDTO> getParticipants(
+            Long competitionId
+    ) {
+
+        BiathlonCompetition competition =
+                getBiathlonCompetition(competitionId);
+
+        // Retrieve all existing results for the competition
+
+        List<BiathlonResult> results =
+                biathlonResultRepository.findByCompetitionId(
+                        competitionId
+                );
+
+        // Map athlete IDs to their respective results
+
+        Map<Long, BiathlonResult> resultsByAthleteId =
+                results.stream()
+                        .collect(Collectors.toMap(
+                                result -> result.getAthlete().getId(),
+                                Function.identity()
+                        ));
+
+        // Retrieve all registered athletes, including those
+        // who have not submitted results yet
+
+        return competition.getParticipations()
+                .stream()
+                .map(participation -> {
+
+                    Athlete athlete = participation.getAthlete();
+
+                    BiathlonResult result =
+                            resultsByAthleteId.get(athlete.getId());
+
+                    BiathlonParticipantDTO dto =
+                            new BiathlonParticipantDTO();
+
+                    // Athlete information
+
+                    dto.setAthleteId(athlete.getId());
+                    dto.setFirstName(athlete.getFirstName());
+                    dto.setLastName(athlete.getLastName());
+                    dto.setCountry(athlete.getCountry());
+
+                    // Existing result information
+
+                    if (result != null) {
+
+                        dto.setSkiingTimeSeconds(
+                                result.getSkiTime()
+                        );
+
+                        dto.setLaps(
+                                result.getLaps()
+                        );
+
+                        dto.setTotalShots(
+                                result.getTotalShots()
+                        );
+
+                        dto.setMissedShots(
+                                result.getMisses()
+                        );
+
+                        dto.setPenaltySeconds(
+                                result.getPenaltySeconds()
+                        );
+
+                        dto.setFinalTimeSeconds(
+                                result.getFinalTime()
+                        );
+
+                        dto.setFinished(
+                                result.getFinished()
+                        );
+
+                        dto.setResultSubmitted(
+                                result.getSkiTime() != null
+                                        && result.getLaps() != null
+                                        && result.getMisses() != null
+                                        && result.getFinished() != null
+                        );
+
+                    } else {
+
+                        dto.setResultSubmitted(false);
+
+                    }
+
+                    return dto;
+
+                })
+                .sorted(
+                        Comparator.comparing(
+                                BiathlonParticipantDTO::getAthleteId
+                        )
+                )
+                .toList();
+    }
 
     @Override
     public void enterSkiTime(Long competitionId, Long athleteId, Double skiTime) {

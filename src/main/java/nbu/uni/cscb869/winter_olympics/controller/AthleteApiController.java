@@ -2,63 +2,138 @@ package nbu.uni.cscb869.winter_olympics.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+
 import nbu.uni.cscb869.winter_olympics.data.entity.Athlete;
+
 import nbu.uni.cscb869.winter_olympics.dto.AthleteCreateDTO;
+import nbu.uni.cscb869.winter_olympics.dto.AthleteUpdateDTO;
+
 import nbu.uni.cscb869.winter_olympics.service.AthleteService;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+
 import org.springframework.web.bind.annotation.*;
+
 import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:5173")
 @RequestMapping("/api/athletes")
 public class AthleteApiController {
 
     private final AthleteService athleteService;
 
+    // ==========================================
+    // REGISTER ATHLETE
+    // ==========================================
+
     @PostMapping("/register")
     public ResponseEntity<String> registerAthlete(
-            @Valid @RequestBody AthleteCreateDTO athleteDTO) {
+            @Valid @RequestBody AthleteCreateDTO athleteDTO
+    ) {
 
         athleteService.create(athleteDTO);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body("Athlete registered successfully");
+                .body("Athlete registered successfully.");
     }
 
+    // ==========================================
+    // GET CURRENT ATHLETE
+    // ==========================================
+
     @GetMapping("/me")
+    @PreAuthorize("hasRole('athlete')")
     public ResponseEntity<Athlete> getCurrentAthlete(
-            @AuthenticationPrincipal Jwt jwt) {
+            @AuthenticationPrincipal Jwt jwt
+    ) {
 
-        System.out.println("ME ENDPOINT REACHED");
-
-        String keycloakId = jwt.getSubject();
-
-        System.out.println("Keycloak ID: " + keycloakId);
-
-        Athlete athlete = athleteService.findByKeycloakId(keycloakId);
-
-        System.out.println("Athlete found: " + (athlete != null));
+        Athlete athlete =
+                athleteService.findByKeycloakId(
+                        jwt.getSubject()
+                );
 
         return ResponseEntity.ok(athlete);
     }
 
+    // ==========================================
+    // GET ALL ATHLETES
+    // ==========================================
+
+    @GetMapping
+    @PreAuthorize("hasRole('administrator')")
+    public ResponseEntity<List<Athlete>> getAllAthletes() {
+
+        return ResponseEntity.ok(
+                athleteService.findAll()
+        );
+    }
+
+    // ==========================================
+    // GET ATHLETE BY ID
+    // ==========================================
+
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('administrator')")
     public ResponseEntity<Athlete> getAthlete(
-            @PathVariable long id) {
+            @PathVariable Long id
+    ) {
 
         return ResponseEntity.ok(
                 athleteService.findById(id)
         );
     }
 
-    @GetMapping
-    public ResponseEntity<List<Athlete>> getAllAthletes() {
-        return ResponseEntity.ok(athleteService.findAll());
+    // ==========================================
+    // UPDATE ATHLETE
+    // ==========================================
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('administrator')")
+    public ResponseEntity<Athlete> updateAthlete(
+            @PathVariable Long id,
+            @Valid @RequestBody AthleteUpdateDTO dto
+    ) {
+
+        Athlete updatedAthlete =
+                athleteService.update(id, dto);
+
+        return ResponseEntity.ok(updatedAthlete);
+    }
+
+    // ==========================================
+    // DELETE ATHLETE
+    // ==========================================
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('administrator')")
+    public ResponseEntity<Void> deleteAthlete(
+            @PathVariable Long id
+    ) {
+
+        athleteService.delete(id);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // ==========================================
+    // GET ATHLETE COMPETITIONS
+    // ==========================================
+
+    @GetMapping("/{id}/competitions")
+    @PreAuthorize("hasRole('administrator')")
+    public ResponseEntity<List<Long>> getAthleteCompetitions(
+            @PathVariable Long id
+    ) {
+
+        return ResponseEntity.ok(
+                athleteService.getRegisteredCompetitionIds(id)
+        );
     }
 }
