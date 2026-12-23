@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 
@@ -129,11 +130,12 @@ public class AthleteApiController {
     @GetMapping("/{id}/competitions")
     @PreAuthorize("hasRole('administrator')")
     public ResponseEntity<List<Long>> getAthleteCompetitions(
-            @PathVariable Long id
+            @PathVariable("id") Long id
     ) {
 
-        return ResponseEntity.ok(
-                athleteService.getRegisteredCompetitionIds(id)
-        );
+        List<Long> competitionIds =
+                athleteService.getRegisteredCompetitionIds(id);
+
+        return ResponseEntity.ok(competitionIds);
     }
 }
