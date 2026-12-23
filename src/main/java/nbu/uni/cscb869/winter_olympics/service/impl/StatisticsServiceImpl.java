@@ -1,21 +1,18 @@
-
 package nbu.uni.cscb869.winter_olympics.service.impl;
-import nbu.uni.cscb869.winter_olympics.dto.CountryMedalDTO;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import nbu.uni.cscb869.winter_olympics.data.entity.Athlete;
-import nbu.uni.cscb869.winter_olympics.data.entity.Competition.Competition;
 import nbu.uni.cscb869.winter_olympics.data.entity.Olympic;
 import nbu.uni.cscb869.winter_olympics.data.entity.Participation;
+import nbu.uni.cscb869.winter_olympics.data.entity.Competition.Competition;
 import nbu.uni.cscb869.winter_olympics.data.entity.Result.Result;
+
 import nbu.uni.cscb869.winter_olympics.data.repository.CompetitionRepository;
 import nbu.uni.cscb869.winter_olympics.data.repository.ResultRepository;
+
 import nbu.uni.cscb869.winter_olympics.dto.AthleteDTO;
 import nbu.uni.cscb869.winter_olympics.dto.CompetitionDTO;
+import nbu.uni.cscb869.winter_olympics.dto.CountryMedalDTO;
+
 import nbu.uni.cscb869.winter_olympics.service.StatisticsService;
 
 import org.springframework.stereotype.Service;
@@ -23,12 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.Period;
+
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeMap;
 
 @Service
 @Transactional(readOnly = true)
@@ -46,7 +45,7 @@ public class StatisticsServiceImpl implements StatisticsService {
     }
 
     // ==========================================
-    // ALL COMPETITIONS
+    // GET ALL COMPETITIONS
     // ==========================================
 
     @Override
@@ -59,12 +58,8 @@ public class StatisticsServiceImpl implements StatisticsService {
     }
 
     // ==========================================
-    // MEDAL TABLE
+    // GET COUNTRY MEDAL TABLE
     // ==========================================
-
-    // ==========================================
-// MEDAL TABLE BY COUNTRY
-// ==========================================
 
     @Override
     public List<CountryMedalDTO> getMedalTable() {
@@ -77,10 +72,6 @@ public class StatisticsServiceImpl implements StatisticsService {
 
         List<Result> allResults =
                 resultRepository.findAll();
-
-        // ==========================================
-        // CALCULATE MEDALS FOR EACH COMPETITION
-        // ==========================================
 
         for (Competition competition : competitions) {
 
@@ -96,9 +87,9 @@ public class StatisticsServiceImpl implements StatisticsService {
 
                 Athlete athlete = ranking.get(i).getAthlete();
 
-                if (athlete == null ||
-                        athlete.getCountry() == null ||
-                        athlete.getCountry().isBlank()) {
+                if (athlete == null
+                        || athlete.getCountry() == null
+                        || athlete.getCountry().isBlank()) {
 
                     continue;
                 }
@@ -111,8 +102,6 @@ public class StatisticsServiceImpl implements StatisticsService {
                                 CountryMedalDTO::new
                         );
 
-                // Award medal according to position
-
                 switch (i) {
 
                     case 0 -> countryMedals.addGold();
@@ -124,16 +113,12 @@ public class StatisticsServiceImpl implements StatisticsService {
             }
         }
 
-        // ==========================================
-        // CONVERT MAP TO LIST
-        // ==========================================
+        // Convert map to list
 
         List<CountryMedalDTO> medalTable =
                 new ArrayList<>(medalMap.values());
 
-        // ==========================================
-        // SORT BY GOLD, SILVER, BRONZE
-        // ==========================================
+        // Sort by gold, silver, bronze and country name
 
         medalTable.sort(
 
@@ -163,46 +148,34 @@ public class StatisticsServiceImpl implements StatisticsService {
                         )
         );
 
-        // ==========================================
-        // ASSIGN RANKS
-        // ==========================================
+        // Assign ranking positions
+
+        int currentRank = 0;
+
+        CountryMedalDTO previous = null;
 
         for (int i = 0; i < medalTable.size(); i++) {
 
             CountryMedalDTO current = medalTable.get(i);
 
-            if (i == 0) {
+            if (previous == null
+                    || current.getGold() != previous.getGold()
+                    || current.getSilver() != previous.getSilver()
+                    || current.getBronze() != previous.getBronze()) {
 
-                current.setRank(1);
-
-            } else {
-
-                CountryMedalDTO previous =
-                        medalTable.get(i - 1);
-
-                boolean sameMedals =
-                        current.getGold() == previous.getGold()
-                                &&
-                                current.getSilver() == previous.getSilver()
-                                &&
-                                current.getBronze() == previous.getBronze();
-
-                if (sameMedals) {
-
-                    current.setRank(previous.getRank());
-
-                } else {
-
-                    current.setRank(i + 1);
-                }
+                currentRank = i + 1;
             }
+
+            current.setRank(currentRank);
+
+            previous = current;
         }
 
         return medalTable;
     }
 
     // ==========================================
-    // AVERAGE ATHLETE AGE
+    // AVERAGE AGE OF PARTICIPANTS
     // ==========================================
 
     @Override
@@ -212,6 +185,8 @@ public class StatisticsServiceImpl implements StatisticsService {
 
         List<Competition> competitions =
                 competitionRepository.findAll();
+
+        // Collect unique athletes
 
         for (Competition competition : competitions) {
 
@@ -224,23 +199,40 @@ public class StatisticsServiceImpl implements StatisticsService {
 
                 Athlete athlete = participation.getAthlete();
 
-                if (athlete != null && athlete.getId() != null) {
-                    athletes.putIfAbsent(athlete.getId(), athlete);
+                if (athlete != null
+                        && athlete.getId() != null) {
+
+                    athletes.putIfAbsent(
+                            athlete.getId(),
+                            athlete
+                    );
                 }
             }
         }
 
-        LocalDate referenceDate = getOlympicDate(competitions);
+        LocalDate referenceDate =
+                getOlympicDate(competitions);
+
+        // Calculate average age
 
         return athletes.values()
                 .stream()
-                .filter(a -> a.getBirthDate() != null)
-                .mapToInt(a ->
-                        Period.between(
-                                a.getBirthDate(),
-                                referenceDate
-                        ).getYears()
+
+                .filter(athlete ->
+                        athlete.getBirthDate() != null
                 )
+
+                .filter(athlete ->
+                        !athlete.getBirthDate().isAfter(referenceDate)
+                )
+
+                .mapToInt(athlete ->
+                        calculateAge(
+                                athlete.getBirthDate(),
+                                referenceDate
+                        )
+                )
+
                 .average()
                 .orElse(0.0);
     }
@@ -249,46 +241,78 @@ public class StatisticsServiceImpl implements StatisticsService {
     // YOUNGEST MEDALIST
     // ==========================================
 
-        @Override
-        public AthleteDTO getYoungestMedalist() {
+    @Override
+    public AthleteDTO getYoungestMedalist() {
 
-            return getMedalists()
-                    .stream()
-                    .filter(athlete ->
-                            athlete.getBirthDate() != null
-                    )
-                    .max(
-                            Comparator.comparing(
-                                    Athlete::getBirthDate
-                            )
-                    )
-                    .map(this::toDTO)
-                    .orElse(null);
-        }
+        List<Competition> competitions =
+                competitionRepository.findAll();
+
+        LocalDate referenceDate =
+                getOlympicDate(competitions);
+
+        return getMedalists(competitions)
+                .stream()
+
+                .filter(athlete ->
+                        athlete.getBirthDate() != null
+                )
+
+                .filter(athlete ->
+                        !athlete.getBirthDate().isAfter(referenceDate)
+                )
+
+                .max(
+                        Comparator.comparing(
+                                Athlete::getBirthDate
+                        )
+                )
+
+                .map(athlete ->
+                        toDTO(athlete, referenceDate)
+                )
+
+                .orElse(null);
+    }
 
     // ==========================================
     // OLDEST MEDALIST
     // ==========================================
 
-        @Override
-        public AthleteDTO getOldestMedalist() {
+    @Override
+    public AthleteDTO getOldestMedalist() {
 
-            return getMedalists()
-                    .stream()
-                    .filter(athlete ->
-                            athlete.getBirthDate() != null
-                    )
-                    .min(
-                            Comparator.comparing(
-                                    Athlete::getBirthDate
-                            )
-                    )
-                    .map(this::toDTO)
-                    .orElse(null);
-        }
+        List<Competition> competitions =
+                competitionRepository.findAll();
+
+        LocalDate referenceDate =
+                getOlympicDate(competitions);
+
+        return getMedalists(competitions)
+                .stream()
+
+                .filter(athlete ->
+                        athlete.getBirthDate() != null
+                )
+
+                .filter(athlete ->
+                        !athlete.getBirthDate().isAfter(referenceDate)
+                )
+
+                .min(
+                        Comparator.comparing(
+                                Athlete::getBirthDate
+                        )
+                )
+
+                .map(athlete ->
+                        toDTO(athlete, referenceDate)
+                )
+
+                .orElse(null);
+    }
 
     // ==========================================
-    // HELPER: COMPLETED RESULTS
+    // GET COMPLETED COMPETITION RESULTS
     // ==========================================
 
     private List<Result> getCompletedResultsForCompetition(
@@ -297,6 +321,9 @@ public class StatisticsServiceImpl implements StatisticsService {
     ) {
 
         return allResults.stream()
+
+                // Select results for the current competition
+
                 .filter(result ->
                         result.getCompetition() != null
                                 && Objects.equals(
@@ -304,34 +331,62 @@ public class StatisticsServiceImpl implements StatisticsService {
                                 competitionId
                         )
                 )
+
+                // Exclude missing athletes
+
                 .filter(result ->
-                        Boolean.TRUE.equals(result.getFinished())
+                        result.getAthlete() != null
                 )
-                .filter(result -> result.getFinalTime() != null)
-                .sorted(Comparator.comparing(Result::getFinalTime))
+
+                // Exclude DNF athletes
+
+                .filter(result ->
+                        Boolean.TRUE.equals(
+                                result.getFinished()
+                        )
+                )
+
+                // Exclude missing final times
+
+                .filter(result ->
+                        result.getFinalTime() != null
+                )
+
+                // Sort by fastest final time
+
+                .sorted(
+                        Comparator
+                                .comparing(Result::getFinalTime)
+                                .thenComparing(
+                                        result ->
+                                                result.getAthlete().getId()
+                                )
+                )
+
                 .toList();
     }
 
     // ==========================================
-    // HELPER: ALL MEDALISTS
+    // GET ALL UNIQUE MEDALISTS
     // ==========================================
 
-    private List<Athlete> getMedalists() {
+    private List<Athlete> getMedalists(
+            List<Competition> competitions
+    ) {
 
-        Map<Long, Athlete> medalists = new LinkedHashMap<>();
-
-        List<Competition> competitions =
-                competitionRepository.findAll();
+        Map<Long, Athlete> medalists =
+                new LinkedHashMap<>();
 
         List<Result> allResults =
                 resultRepository.findAll();
 
         for (Competition competition : competitions) {
 
-            List<Result> ranking = getCompletedResultsForCompetition(
-                    competition.getId(),
-                    allResults
-            );
+            List<Result> ranking =
+                    getCompletedResultsForCompetition(
+                            competition.getId(),
+                            allResults
+                    );
 
             int medalPlaces = Math.min(3, ranking.size());
 
@@ -339,7 +394,9 @@ public class StatisticsServiceImpl implements StatisticsService {
 
                 Athlete athlete = ranking.get(i).getAthlete();
 
-                if (athlete != null && athlete.getId() != null) {
+                if (athlete != null
+                        && athlete.getId() != null) {
+
                     medalists.putIfAbsent(
                             athlete.getId(),
                             athlete
@@ -352,7 +409,7 @@ public class StatisticsServiceImpl implements StatisticsService {
     }
 
     // ==========================================
-    // HELPER: OLYMPIC DATE
+    // GET OLYMPIC REFERENCE DATE
     // ==========================================
 
     private LocalDate getOlympicDate(
@@ -360,28 +417,55 @@ public class StatisticsServiceImpl implements StatisticsService {
     ) {
 
         return competitions.stream()
+
                 .map(Competition::getOlympic)
+
                 .filter(Objects::nonNull)
+
                 .map(Olympic::getYear)
+
                 .filter(Objects::nonNull)
+
                 .map(java.time.LocalDateTime::toLocalDate)
+
                 .findFirst()
+
                 .orElse(LocalDate.now());
     }
 
     // ==========================================
-    // HELPER: COMPETITION DTO
+    // CALCULATE ATHLETE AGE
     // ==========================================
 
-    private CompetitionDTO convertToDTO(Competition competition) {
+    private int calculateAge(
+            LocalDate birthDate,
+            LocalDate referenceDate
+    ) {
+
+        return Period.between(
+                birthDate,
+                referenceDate
+        ).getYears();
+    }
+
+    // ==========================================
+    // CONVERT COMPETITION TO DTO
+    // ==========================================
+
+    private CompetitionDTO convertToDTO(
+            Competition competition
+    ) {
 
         CompetitionDTO dto = new CompetitionDTO();
 
         dto.setId(competition.getId());
+
         dto.setName(competition.getName());
+
         dto.setMinAge(competition.getMinAge());
 
         if (competition.getAllowedGender() != null) {
+
             dto.setAllowedGender(
                     competition.getAllowedGender().name()
             );
@@ -391,17 +475,35 @@ public class StatisticsServiceImpl implements StatisticsService {
     }
 
     // ==========================================
-    // HELPER: ATHLETE DTO
+    // CONVERT ATHLETE TO DTO
     // ==========================================
 
-    private AthleteDTO toDTO(Athlete athlete) {
+    private AthleteDTO toDTO(
+            Athlete athlete,
+            LocalDate referenceDate
+    ) {
 
         AthleteDTO dto = new AthleteDTO();
 
         dto.setId(athlete.getId());
+
         dto.setFirstName(athlete.getFirstName());
+
         dto.setLastName(athlete.getLastName());
+
         dto.setCountry(athlete.getCountry());
+
+        // Calculate age at the Olympic Games
+
+        if (athlete.getBirthDate() != null) {
+
+            dto.setAge(
+                    calculateAge(
+                            athlete.getBirthDate(),
+                            referenceDate
+                    )
+            );
+        }
 
         return dto;
     }
