@@ -1,15 +1,19 @@
 package nbu.uni.cscb869.winter_olympics.config;
 
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -28,26 +32,45 @@ public class SecurityConfig {
 
     private final KeycloakRoleConverter keycloakRoleConverter;
 
+    // ==========================================
+    // PASSWORD ENCODER
+    // ==========================================
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
+    // ==========================================
+    // CORS CONFIGURATION
+    // ==========================================
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
-        CorsConfiguration configuration = new CorsConfiguration();
+        CorsConfiguration configuration =
+                new CorsConfiguration();
 
         configuration.setAllowedOrigins(
                 List.of("http://localhost:5173")
         );
 
         configuration.setAllowedMethods(
-                List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+                List.of(
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE",
+                        "OPTIONS"
+                )
         );
 
         configuration.setAllowedHeaders(
-                List.of("Authorization", "Content-Type")
+                List.of(
+                        "Authorization",
+                        "Content-Type"
+                )
         );
 
         configuration.setAllowCredentials(false);
@@ -55,10 +78,17 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration("/**", configuration);
+        source.registerCorsConfiguration(
+                "/**",
+                configuration
+        );
 
         return source;
     }
+
+    // ==========================================
+    // SECURITY FILTER CHAIN
+    // ==========================================
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http)
@@ -77,46 +107,99 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
-                        // CORS preflight requests
-                        .requestMatchers(HttpMethod.OPTIONS, "/**")
+                        // ==========================================
+                        // INTERNAL ERROR HANDLING
+                        // ==========================================
+
+                        .dispatcherTypeMatchers(
+                                DispatcherType.ERROR
+                        )
                         .permitAll()
 
-                        // PUBLIC: Athlete account registration
+                        // ==========================================
+                        // CORS PREFLIGHT REQUESTS
+                        // ==========================================
+
+                        .requestMatchers(
+                                HttpMethod.OPTIONS,
+                                "/**"
+                        )
+                        .permitAll()
+
+                        // ==========================================
+                        // PUBLIC: ATHLETE REGISTRATION
+                        // ==========================================
+
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/athletes/register"
                         )
                         .permitAll()
 
-                        // ATHLETE: Personal profile
+                        // ==========================================
+                        // ATHLETE: VIEW PERSONAL PROFILE
+                        // ==========================================
+
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/athletes/me"
                         )
                         .hasRole("athlete")
 
-                        // ATHLETE: View personal registrations
+                        // ==========================================
+                        // ATHLETE: UPDATE PERSONAL PROFILE
+                        // ==========================================
+
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/athletes/me"
+                        )
+                        .hasRole("athlete")
+
+                        // ==========================================
+                        // ATHLETE: DELETE PERSONAL PROFILE
+                        // ==========================================
+
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/api/athletes/me"
+                        )
+                        .hasRole("athlete")
+
+                        // ==========================================
+                        // ATHLETE: VIEW PERSONAL REGISTRATIONS
+                        // ==========================================
+
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/competitions/my-registrations"
                         )
                         .hasRole("athlete")
 
-                        // ATHLETE: Register for competition
+                        // ==========================================
+                        // ATHLETE: REGISTER FOR COMPETITION
+                        // ==========================================
+
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/competitions/*/register"
                         )
                         .hasRole("athlete")
 
-                        // ATHLETE: Cancel registration
+                        // ==========================================
+                        // ATHLETE: CANCEL REGISTRATION
+                        // ==========================================
+
                         .requestMatchers(
                                 HttpMethod.DELETE,
                                 "/api/competitions/*/register"
                         )
                         .hasRole("athlete")
 
-                        // PUBLIC: Read-only Olympic data
+                        // ==========================================
+                        // PUBLIC: OLYMPIC INFORMATION
+                        // ==========================================
+
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/olympics",
@@ -128,7 +211,10 @@ public class SecurityConfig {
                         )
                         .permitAll()
 
-                        // PUBLIC: Competition rankings
+                        // ==========================================
+                        // PUBLIC: COMPETITION RANKINGS
+                        // ==========================================
+
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/biathlon/competitions/*/ranking",
@@ -136,14 +222,20 @@ public class SecurityConfig {
                         )
                         .permitAll()
 
-                        // ADMINISTRATOR: Athlete management
+                        // ==========================================
+                        // ADMINISTRATOR: ATHLETE MANAGEMENT
+                        // ==========================================
+
                         .requestMatchers(
                                 "/api/athletes",
                                 "/api/athletes/**"
                         )
                         .hasRole("administrator")
 
-                        // ADMINISTRATOR: Olympic management
+                        // ==========================================
+                        // ADMINISTRATOR: OLYMPIC MANAGEMENT
+                        // ==========================================
+
                         .requestMatchers(
                                 "/api/olympics",
                                 "/api/olympics/**",
@@ -154,24 +246,37 @@ public class SecurityConfig {
                         )
                         .hasRole("administrator")
 
-                        // ADMINISTRATOR: Result management
+                        // ==========================================
+                        // ADMINISTRATOR: RESULT MANAGEMENT
+                        // ==========================================
+
                         .requestMatchers(
                                 "/api/slalom/**",
                                 "/api/biathlon/**"
                         )
                         .hasRole("administrator")
 
-                        // ADMINISTRATOR: Administration endpoints
+                        // ==========================================
+                        // ADMINISTRATOR: ADMINISTRATION ENDPOINTS
+                        // ==========================================
+
                         .requestMatchers(
                                 "/admin/**",
                                 "/api/admin/**"
                         )
                         .hasRole("administrator")
 
-                        // Deny endpoints without explicit permissions
+                        // ==========================================
+                        // DENY ALL OTHER REQUESTS
+                        // ==========================================
+
                         .anyRequest()
                         .denyAll()
                 )
+
+                // ==========================================
+                // KEYCLOAK JWT AUTHENTICATION
+                // ==========================================
 
                 .oauth2ResourceServer(oauth ->
                         oauth.jwt(jwt ->

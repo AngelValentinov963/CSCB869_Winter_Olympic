@@ -138,4 +138,49 @@ public class AthleteApiController {
 
         return ResponseEntity.ok(competitionIds);
     }
+
+    // ==========================================
+// UPDATE CURRENT ATHLETE
+// ==========================================
+
+    @PutMapping("/me")
+    @PreAuthorize("hasRole('athlete')")
+    public ResponseEntity<Athlete> updateMe(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody AthleteUpdateDTO dto
+    ) {
+
+        Athlete currentAthlete =
+                athleteService.findByKeycloakId(
+                        jwt.getSubject()
+                );
+
+        Athlete updatedAthlete =
+                athleteService.update(
+                        currentAthlete.getId(),
+                        dto
+                );
+
+        return ResponseEntity.ok(updatedAthlete);
+    }
+
+// ==========================================
+// DELETE CURRENT ATHLETE
+// ==========================================
+
+    @DeleteMapping("/me")
+    @PreAuthorize("hasRole('athlete')")
+    public ResponseEntity<Void> deleteMe(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+
+        Athlete currentAthlete =
+                athleteService.findByKeycloakId(
+                        jwt.getSubject()
+                );
+
+        athleteService.delete(currentAthlete.getId());
+
+        return ResponseEntity.noContent().build();
+    }
 }
