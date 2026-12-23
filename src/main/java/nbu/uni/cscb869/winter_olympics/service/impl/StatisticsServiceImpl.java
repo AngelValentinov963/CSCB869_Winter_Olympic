@@ -1,6 +1,12 @@
 
 package nbu.uni.cscb869.winter_olympics.service.impl;
+import nbu.uni.cscb869.winter_olympics.dto.CountryMedalDTO;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import nbu.uni.cscb869.winter_olympics.data.entity.Athlete;
 import nbu.uni.cscb869.winter_olympics.data.entity.Competition.Competition;
 import nbu.uni.cscb869.winter_olympics.data.entity.Olympic;
@@ -56,10 +62,15 @@ public class StatisticsServiceImpl implements StatisticsService {
     // MEDAL TABLE
     // ==========================================
 
-    @Override
-    public Map<String, Integer> getMedalTable() {
+    // ==========================================
+// MEDAL TABLE BY COUNTRY
+// ==========================================
 
-        Map<String, Integer> medals = new TreeMap<>();
+    @Override
+    public List<CountryMedalDTO> getMedalTable() {
+
+        Map<String, CountryMedalDTO> medalMap =
+                new HashMap<>();
 
         List<Competition> competitions =
                 competitionRepository.findAll();
@@ -67,34 +78,127 @@ public class StatisticsServiceImpl implements StatisticsService {
         List<Result> allResults =
                 resultRepository.findAll();
 
+        // ==========================================
+        // CALCULATE MEDALS FOR EACH COMPETITION
+        // ==========================================
+
         for (Competition competition : competitions) {
 
-            List<Result> ranking = getCompletedResultsForCompetition(
-                    competition.getId(),
-                    allResults
-            );
+            List<Result> ranking =
+                    getCompletedResultsForCompetition(
+                            competition.getId(),
+                            allResults
+                    );
 
-            // Първите трима получават медали.
             int medalPlaces = Math.min(3, ranking.size());
 
             for (int i = 0; i < medalPlaces; i++) {
 
                 Athlete athlete = ranking.get(i).getAthlete();
 
-                if (athlete == null || athlete.getCountry() == null) {
+                if (athlete == null ||
+                        athlete.getCountry() == null ||
+                        athlete.getCountry().isBlank()) {
+
                     continue;
                 }
 
-                String country = athlete.getCountry();
+                String country = athlete.getCountry().trim();
 
-                medals.put(
-                        country,
-                        medals.getOrDefault(country, 0) + 1
-                );
+                CountryMedalDTO countryMedals =
+                        medalMap.computeIfAbsent(
+                                country,
+                                CountryMedalDTO::new
+                        );
+
+                // Award medal according to position
+
+                switch (i) {
+
+                    case 0 -> countryMedals.addGold();
+
+                    case 1 -> countryMedals.addSilver();
+
+                    case 2 -> countryMedals.addBronze();
+                }
             }
         }
 
-        return medals;
+        // ==========================================
+        // CONVERT MAP TO LIST
+        // ==========================================
+
+        List<CountryMedalDTO> medalTable =
+                new ArrayList<>(medalMap.values());
+
+        // ==========================================
+        // SORT BY GOLD, SILVER, BRONZE
+        // ==========================================
+
+        medalTable.sort(
+
+                Comparator
+                        .comparingInt(CountryMedalDTO::getGold)
+                        .reversed()
+
+                        .thenComparing(
+                                Comparator
+                                        .comparingInt(
+                                                CountryMedalDTO::getSilver
+                                        )
+                                        .reversed()
+                        )
+
+                        .thenComparing(
+                                Comparator
+                                        .comparingInt(
+                                                CountryMedalDTO::getBronze
+                                        )
+                                        .reversed()
+                        )
+
+                        .thenComparing(
+                                CountryMedalDTO::getCountry,
+                                String.CASE_INSENSITIVE_ORDER
+                        )
+        );
+
+        // ==========================================
+        // ASSIGN RANKS
+        // ==========================================
+
+        for (int i = 0; i < medalTable.size(); i++) {
+
+            CountryMedalDTO current = medalTable.get(i);
+
+            if (i == 0) {
+
+                current.setRank(1);
+
+            } else {
+
+                CountryMedalDTO previous =
+                        medalTable.get(i - 1);
+
+                boolean sameMedals =
+                        current.getGold() == previous.getGold()
+                                &&
+                                current.getSilver() == previous.getSilver()
+                                &&
+                                current.getBronze() == previous.getBronze();
+
+                if (sameMedals) {
+
+                    current.setRank(previous.getRank());
+
+                } else {
+
+                    current.setRank(i + 1);
+                }
+            }
+        }
+
+        return medalTable;
     }
 
     // ==========================================
@@ -145,29 +249,43 @@ public class StatisticsServiceImpl implements StatisticsService {
     // YOUNGEST MEDALIST
     // ==========================================
 
-    @Override
-    public AthleteDTO getYoungestMedalist() {
+        @Override
+        public AthleteDTO getYoungestMedalist() {
 
-        return getMedalists()
-                .stream()
-                .min(Comparator.comparing(Athlete::getBirthDate))
-                .map(this::toDTO)
-                .orElse(null);
-    }
+            return getMedalists()
+                    .stream()
+                    .filter(athlete ->
+                            athlete.getBirthDate() != null
+                    )
+                    .max(
+                            Comparator.comparing(
+                                    Athlete::getBirthDate
+                            )
+                    )
+                    .map(this::toDTO)
+                    .orElse(null);
+        }
 
     // ==========================================
     // OLDEST MEDALIST
     // ==========================================
 
-    @Override
-    public AthleteDTO getOldestMedalist() {
+        @Override
+        public AthleteDTO getOldestMedalist() {
 
-        return getMedalists()
-                .stream()
-                .max(Comparator.comparing(Athlete::getBirthDate))
-                .map(this::toDTO)
-                .orElse(null);
-    }
+            return getMedalists()
+                    .stream()
+                    .filter(athlete ->
+                            athlete.getBirthDate() != null
+                    )
+                    .min(
+                            Comparator.comparing(
+                                    Athlete::getBirthDate
+                            )
+                    )
+                    .map(this::toDTO)
+                    .orElse(null);
+        }
 
     // ==========================================
     // HELPER: COMPLETED RESULTS

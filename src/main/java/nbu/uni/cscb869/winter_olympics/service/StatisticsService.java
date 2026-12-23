@@ -2,15 +2,15 @@ package nbu.uni.cscb869.winter_olympics.service;
 
 import nbu.uni.cscb869.winter_olympics.dto.AthleteDTO;
 import nbu.uni.cscb869.winter_olympics.dto.CompetitionDTO;
+import nbu.uni.cscb869.winter_olympics.dto.CountryMedalDTO;
 
 import java.util.List;
-import java.util.Map;
 
 public interface StatisticsService {
 
     List<CompetitionDTO> getAllCompetitions();
 
-    Map<String, Integer> getMedalTable();
+    List<CountryMedalDTO> getMedalTable();
 
     double getAverageAge();
 

@@ -1,15 +1,16 @@
-
 package nbu.uni.cscb869.winter_olympics.controller;
 
 import lombok.RequiredArgsConstructor;
+
 import nbu.uni.cscb869.winter_olympics.dto.AthleteDTO;
 import nbu.uni.cscb869.winter_olympics.dto.CompetitionDTO;
+import nbu.uni.cscb869.winter_olympics.dto.CountryMedalDTO;
 import nbu.uni.cscb869.winter_olympics.service.StatisticsService;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/statistics")
@@ -23,7 +24,9 @@ public class StatisticsController {
     // ==========================================
 
     @GetMapping("/competitions")
-    public ResponseEntity<List<CompetitionDTO>> getAllCompetitions() {
+    public ResponseEntity<List<CompetitionDTO>>
+    getAllCompetitions() {
+
         return ResponseEntity.ok(
                 statisticsService.getAllCompetitions()
         );
@@ -34,18 +37,21 @@ public class StatisticsController {
     // ==========================================
 
     @GetMapping("/medals")
-    public ResponseEntity<Map<String, Integer>> getMedalTable() {
+    public ResponseEntity<List<CountryMedalDTO>>
+    getMedalTable() {
+
         return ResponseEntity.ok(
                 statisticsService.getMedalTable()
         );
     }
 
     // ==========================================
-    // AVERAGE ATHLETE AGE
+    // AVERAGE PARTICIPANT AGE
     // ==========================================
 
     @GetMapping("/average-age")
     public ResponseEntity<Double> getAverageAge() {
+
         return ResponseEntity.ok(
                 statisticsService.getAverageAge()
         );
@@ -56,7 +62,9 @@ public class StatisticsController {
     // ==========================================
 
     @GetMapping("/youngest-medalist")
-    public ResponseEntity<AthleteDTO> getYoungestMedalist() {
+    public ResponseEntity<AthleteDTO>
+    getYoungestMedalist() {
+
         return ResponseEntity.ok(
                 statisticsService.getYoungestMedalist()
         );
@@ -67,7 +75,9 @@ public class StatisticsController {
     // ==========================================
 
     @GetMapping("/oldest-medalist")
-    public ResponseEntity<AthleteDTO> getOldestMedalist() {
+    public ResponseEntity<AthleteDTO>
+    getOldestMedalist() {
+
         return ResponseEntity.ok(
                 statisticsService.getOldestMedalist()
         );
