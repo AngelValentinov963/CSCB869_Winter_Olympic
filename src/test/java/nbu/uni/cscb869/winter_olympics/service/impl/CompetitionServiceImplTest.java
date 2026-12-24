@@ -6,6 +6,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CompetitionServiceImplTest {
 
+    /*
+ - Create a valid Slalom competition.
+- Create a valid Biathlon competition.
+- Reject negative minimum age.
+- Reject invalid shooting configurations.
+- Reject underage athletes.
+- Reject incorrect gender.
+- Prevent duplicate registrations.
+- Register an eligible athlete.*/
+
     @Test
     void create() {
     }
