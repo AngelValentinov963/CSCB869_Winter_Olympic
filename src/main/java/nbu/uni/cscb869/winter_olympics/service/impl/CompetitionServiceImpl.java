@@ -3,6 +3,7 @@ package nbu.uni.cscb869.winter_olympics.service.impl;
 import nbu.uni.cscb869.winter_olympics.data.entity.Athlete;
 import nbu.uni.cscb869.winter_olympics.data.entity.Olympic;
 import nbu.uni.cscb869.winter_olympics.data.entity.Participation;
+
 import nbu.uni.cscb869.winter_olympics.data.entity.Competition.Competition;
 import nbu.uni.cscb869.winter_olympics.data.entity.Competition.SlalomCompetition;
 import nbu.uni.cscb869.winter_olympics.data.entity.Competition.BiathlonCompetition;
@@ -12,6 +13,7 @@ import nbu.uni.cscb869.winter_olympics.data.repository.CompetitionRepository;
 import nbu.uni.cscb869.winter_olympics.data.repository.ParticipationRepository;
 import nbu.uni.cscb869.winter_olympics.data.repository.OlympicRepository;
 import nbu.uni.cscb869.winter_olympics.data.repository.BiathlonResultRepository;
+import nbu.uni.cscb869.winter_olympics.data.repository.ResultRepository;
 
 import nbu.uni.cscb869.winter_olympics.service.CompetitionService;
 
@@ -22,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.Period;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -35,19 +38,23 @@ public class CompetitionServiceImpl implements CompetitionService {
     private final ParticipationRepository participationRepository;
     private final OlympicRepository olympicRepository;
     private final BiathlonResultRepository biathlonResultRepository;
+    private final ResultRepository resultRepository;
 
     public CompetitionServiceImpl(
             CompetitionRepository competitionRepository,
             AthleteRepository athleteRepository,
             ParticipationRepository participationRepository,
             OlympicRepository olympicRepository,
-            BiathlonResultRepository biathlonResultRepository
+            BiathlonResultRepository biathlonResultRepository,
+            ResultRepository resultRepository
     ) {
+
         this.competitionRepository = competitionRepository;
         this.athleteRepository = athleteRepository;
         this.participationRepository = participationRepository;
         this.olympicRepository = olympicRepository;
         this.biathlonResultRepository = biathlonResultRepository;
+        this.resultRepository = resultRepository;
     }
 
     // ==========================================
@@ -62,9 +69,16 @@ public class CompetitionServiceImpl implements CompetitionService {
         Olympic olympic = resolveOlympic(competition);
 
         competition.setId(null);
-        competition.setName(competition.getName().trim());
+
+        competition.setName(
+                competition.getName().trim()
+        );
+
         competition.setOlympic(olympic);
-        competition.setParticipations(new ArrayList<>());
+
+        competition.setParticipations(
+                new ArrayList<>()
+        );
 
         return competitionRepository.save(competition);
     }
@@ -85,20 +99,34 @@ public class CompetitionServiceImpl implements CompetitionService {
 
         Olympic olympic = resolveOlympic(updatedCompetition);
 
-        // Update Slalom-specific fields
+        boolean started = hasCompetitionStarted(id);
+
+        // Validate common competition restrictions
+
+        if (started) {
+
+            validateStartedCompetitionChanges(
+                    existingCompetition,
+                    updatedCompetition,
+                    olympic
+            );
+        }
+
+        // Update Slalom competition
 
         if (
                 existingCompetition instanceof SlalomCompetition existingSlalom
                         && updatedCompetition instanceof SlalomCompetition updatedSlalom
         ) {
 
-            existingSlalom.setFinalistCounts(
-                    updatedSlalom.getFinalistCounts()
+            updateSlalomConfiguration(
+                    existingSlalom,
+                    updatedSlalom,
+                    started
             );
-
         }
 
-        // Update Biathlon-specific fields
+        // Update Biathlon competition
 
         else if (
                 existingCompetition instanceof BiathlonCompetition existingBiathlon
@@ -107,17 +135,29 @@ public class CompetitionServiceImpl implements CompetitionService {
 
             updateBiathlonConfiguration(
                     existingBiathlon,
-                    updatedBiathlon
+                    updatedBiathlon,
+                    started
             );
-
         }
 
-        // Prevent changing the competition type
+        // Prevent changing competition discipline
 
         else {
 
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Competition type cannot be changed."
+            );
+        }
+
+        // Validate existing athlete registrations
+
+        if (!started) {
+
+            validateExistingParticipants(
+                    id,
+                    updatedCompetition,
+                    olympic
             );
         }
 
@@ -137,7 +177,9 @@ public class CompetitionServiceImpl implements CompetitionService {
 
         existingCompetition.setOlympic(olympic);
 
-        return competitionRepository.save(existingCompetition);
+        return competitionRepository.save(
+                existingCompetition
+        );
     }
 
     // ==========================================
@@ -148,9 +190,19 @@ public class CompetitionServiceImpl implements CompetitionService {
     @Transactional(readOnly = true)
     public Competition getById(Long id) {
 
+        if (id == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Competition ID is required."
+            );
+        }
+
         return competitionRepository.findById(id)
+
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
                                 "Competition with ID "
                                         + id
                                         + " does not exist."
@@ -181,18 +233,38 @@ public class CompetitionServiceImpl implements CompetitionService {
 
         Competition competition = getById(competitionId);
 
-        Athlete athlete = athleteRepository.findById(athleteId)
+        // Prevent registration after competition starts
+
+        validateRegistrationOpen(competitionId);
+
+        if (athleteId == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Athlete ID is required."
+            );
+        }
+
+        Athlete athlete = athleteRepository
+                .findById(athleteId)
+
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
                                 "Athlete with ID "
                                         + athleteId
                                         + " does not exist."
                         )
                 );
 
-        // Validate age and gender
+        // Validate athlete eligibility
 
-        if (!validateAthlete(competitionId, athlete)) {
+        if (!isAthleteEligible(
+                competition,
+                athlete,
+                competition.getOlympic()
+        )) {
+
             return false;
         }
 
@@ -214,7 +286,9 @@ public class CompetitionServiceImpl implements CompetitionService {
         Participation participation = new Participation();
 
         participation.setAthlete(athlete);
+
         participation.setCompetition(competition);
+
         participation.setDidNotFinish(false);
 
         participationRepository.save(participation);
@@ -233,6 +307,25 @@ public class CompetitionServiceImpl implements CompetitionService {
     ) {
 
         getById(competitionId);
+
+        if (athleteId == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Athlete ID is required."
+            );
+        }
+
+        // Prevent cancellation after competition starts
+
+        if (hasCompetitionStarted(competitionId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Registration cannot be cancelled after "
+                            + "the competition has started."
+            );
+        }
 
         Participation participation = participationRepository
                 .findByCompetitionIdAndAthleteId(
@@ -261,14 +354,31 @@ public class CompetitionServiceImpl implements CompetitionService {
             Athlete athlete
     ) {
 
+        Competition competition = getById(competitionId);
+
+        return isAthleteEligible(
+                competition,
+                athlete,
+                competition.getOlympic()
+        );
+    }
+
+    // ==========================================
+    // CHECK AGE AND GENDER
+    // ==========================================
+
+    private boolean isAthleteEligible(
+            Competition competition,
+            Athlete athlete,
+            Olympic olympic
+    ) {
+
         if (athlete == null
                 || athlete.getBirthDate() == null
                 || athlete.getGender() == null) {
 
             return false;
         }
-
-        Competition competition = getById(competitionId);
 
         // Validate gender
 
@@ -278,25 +388,26 @@ public class CompetitionServiceImpl implements CompetitionService {
             return false;
         }
 
-        // Determine the reference date
+        // Determine reference date
 
         LocalDate referenceDate = LocalDate.now();
 
-        if (competition.getOlympic() != null
-                && competition.getOlympic().getYear() != null) {
+        if (olympic != null
+                && olympic.getYear() != null) {
 
-            referenceDate = competition.getOlympic()
+            referenceDate = olympic
                     .getYear()
                     .toLocalDate();
         }
 
-        // Validate birth date
+        // Prevent invalid birth dates
 
         if (athlete.getBirthDate().isAfter(referenceDate)) {
+
             return false;
         }
 
-        // Calculate age at the Olympic event
+        // Calculate age at the Olympic Games
 
         int age = Period.between(
                 athlete.getBirthDate(),
@@ -315,19 +426,146 @@ public class CompetitionServiceImpl implements CompetitionService {
 
         Competition competition = getById(id);
 
+        // Protect existing competition results
+
+        if (hasCompetitionStarted(id)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot delete a competition with recorded results."
+            );
+        }
+
         competitionRepository.delete(competition);
+    }
+
+    // ==========================================
+    // CHECK IF COMPETITION HAS STARTED
+    // ==========================================
+
+    private boolean hasCompetitionStarted(
+            Long competitionId
+    ) {
+
+        return resultRepository.existsByCompetitionId(
+                competitionId
+        );
+    }
+
+    // ==========================================
+    // VALIDATE REGISTRATION AVAILABILITY
+    // ==========================================
+
+    private void validateRegistrationOpen(
+            Long competitionId
+    ) {
+
+        if (hasCompetitionStarted(competitionId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Registration is closed because "
+                            + "the competition has already started."
+            );
+        }
+    }
+
+    // ==========================================
+    // VALIDATE CHANGES TO STARTED COMPETITIONS
+    // ==========================================
+
+    private void validateStartedCompetitionChanges(
+            Competition existing,
+            Competition updated,
+            Olympic olympic
+    ) {
+
+        // Prevent changing minimum age
+
+        if (existing.getMinAge() != updated.getMinAge()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Minimum age cannot be changed after "
+                            + "the competition has started."
+            );
+        }
+
+        // Prevent changing gender
+
+        if (existing.getAllowedGender()
+                != updated.getAllowedGender()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Allowed gender cannot be changed after "
+                            + "the competition has started."
+            );
+        }
+
+        // Prevent moving competition to another Olympics
+
+        if (existing.getOlympic() == null
+                || !Objects.equals(
+                existing.getOlympic().getId(),
+                olympic.getId()
+        )) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Olympic Games cannot be changed after "
+                            + "the competition has started."
+            );
+        }
+    }
+
+    // ==========================================
+    // VALIDATE EXISTING PARTICIPANTS
+    // ==========================================
+
+    private void validateExistingParticipants(
+            Long competitionId,
+            Competition updatedCompetition,
+            Olympic olympic
+    ) {
+
+        List<Participation> participations =
+                participationRepository
+                        .findAllByCompetitionId(competitionId);
+
+        for (Participation participation : participations) {
+
+            Athlete athlete = participation.getAthlete();
+
+            if (!isAthleteEligible(
+                    updatedCompetition,
+                    athlete,
+                    olympic
+            )) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "The updated competition requirements "
+                                + "would make an existing participant "
+                                + "ineligible. Review registrations first."
+                );
+            }
+        }
     }
 
     // ==========================================
     // RESOLVE OLYMPIC ENTITY
     // ==========================================
 
-    private Olympic resolveOlympic(Competition competition) {
+    private Olympic resolveOlympic(
+            Competition competition
+    ) {
 
         if (competition.getOlympic() == null
                 || competition.getOlympic().getId() == null) {
 
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Olympic Games are required."
             );
         }
@@ -335,8 +573,10 @@ public class CompetitionServiceImpl implements CompetitionService {
         Long olympicId = competition.getOlympic().getId();
 
         return olympicRepository.findById(olympicId)
+
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
                                 "Olympic Games with ID "
                                         + olympicId
                                         + " do not exist."
@@ -348,11 +588,14 @@ public class CompetitionServiceImpl implements CompetitionService {
     // VALIDATE COMPETITION
     // ==========================================
 
-    private void validateCompetition(Competition competition) {
+    private void validateCompetition(
+            Competition competition
+    ) {
 
         if (competition == null) {
 
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Competition cannot be null."
             );
         }
@@ -360,39 +603,36 @@ public class CompetitionServiceImpl implements CompetitionService {
         if (competition.getName() == null
                 || competition.getName().isBlank()) {
 
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Competition name is required."
             );
         }
 
         if (competition.getMinAge() < 0) {
 
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Minimum age cannot be negative."
             );
         }
 
         if (competition.getAllowedGender() == null) {
 
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Competition gender is required."
             );
         }
 
-        // Validate Slalom-specific fields
+        // Validate Slalom competition
 
         if (competition instanceof SlalomCompetition slalom) {
 
-            if (slalom.getFinalistCounts() == null
-                    || slalom.getFinalistCounts() < 1) {
-
-                throw new IllegalArgumentException(
-                        "At least one finalist is required."
-                );
-            }
+            validateSlalomConfiguration(slalom);
         }
 
-        // Validate Biathlon-specific fields
+        // Validate Biathlon competition
 
         else if (
                 competition instanceof BiathlonCompetition biathlon
@@ -403,10 +643,58 @@ public class CompetitionServiceImpl implements CompetitionService {
 
         else {
 
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Unsupported competition type."
             );
         }
+    }
+
+    // ==========================================
+    // VALIDATE SLALOM CONFIGURATION
+    // ==========================================
+
+    private void validateSlalomConfiguration(
+            SlalomCompetition competition
+    ) {
+
+        if (competition.getFinalistCounts() == null
+                || competition.getFinalistCounts() < 1) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "At least one finalist is required."
+            );
+        }
+    }
+
+    // ==========================================
+    // UPDATE SLALOM CONFIGURATION
+    // ==========================================
+
+    private void updateSlalomConfiguration(
+            SlalomCompetition existing,
+            SlalomCompetition updated,
+            boolean started
+    ) {
+
+        boolean finalistCountChanged = !Objects.equals(
+                existing.getFinalistCounts(),
+                updated.getFinalistCounts()
+        );
+
+        if (started && finalistCountChanged) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "The number of finalists cannot be changed "
+                            + "after Slalom results have been recorded."
+            );
+        }
+
+        existing.setFinalistCounts(
+                updated.getFinalistCounts()
+        );
     }
 
     // ==========================================
@@ -417,8 +705,6 @@ public class CompetitionServiceImpl implements CompetitionService {
             BiathlonCompetition competition
     ) {
 
-        // Validate number of laps
-
         if (competition.getLaps() == null
                 || competition.getLaps() < 1) {
 
@@ -427,8 +713,6 @@ public class CompetitionServiceImpl implements CompetitionService {
                     "Biathlon competition must have at least one lap."
             );
         }
-
-        // Validate number of shooting stages
 
         if (competition.getShootingStages() == null
                 || competition.getShootingStages() < 1) {
@@ -439,8 +723,6 @@ public class CompetitionServiceImpl implements CompetitionService {
             );
         }
 
-        // Validate shots per stage
-
         if (competition.getShotsPerStage() == null
                 || competition.getShotsPerStage() < 1) {
 
@@ -449,8 +731,6 @@ public class CompetitionServiceImpl implements CompetitionService {
                     "Each shooting stage must have at least one shot."
             );
         }
-
-        // Prevent more shooting stages than laps
 
         if (competition.getShootingStages()
                 > competition.getLaps()) {
@@ -461,8 +741,6 @@ public class CompetitionServiceImpl implements CompetitionService {
             );
         }
 
-        // Prevent integer overflow when calculating penalties
-
         long totalShots =
                 (long) competition.getShootingStages()
                         * competition.getShotsPerStage();
@@ -471,7 +749,8 @@ public class CompetitionServiceImpl implements CompetitionService {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "The shooting configuration exceeds the supported penalty range."
+                    "The shooting configuration exceeds "
+                            + "the supported penalty range."
             );
         }
     }
@@ -482,24 +761,19 @@ public class CompetitionServiceImpl implements CompetitionService {
 
     private void updateBiathlonConfiguration(
             BiathlonCompetition existing,
-            BiathlonCompetition updated
+            BiathlonCompetition updated,
+            boolean started
     ) {
-
-        // Check whether the number of laps has changed
 
         boolean lapsChanged = !Objects.equals(
                 existing.getLaps(),
                 updated.getLaps()
         );
 
-        // Check whether the shooting stages have changed
-
         boolean shootingStagesChanged = !Objects.equals(
                 existing.getShootingStages(),
                 updated.getShootingStages()
         );
-
-        // Check whether the shots per stage have changed
 
         boolean shotsPerStageChanged = !Objects.equals(
                 existing.getShotsPerStage(),
@@ -511,25 +785,17 @@ public class CompetitionServiceImpl implements CompetitionService {
                         || shootingStagesChanged
                         || shotsPerStageChanged;
 
-        // Nothing needs to be updated
-
         if (!configurationChanged) {
             return;
         }
-
-        // Retrieve existing competition results
-
-        var results = biathlonResultRepository
-                .findByCompetitionId(existing.getId());
 
         boolean alreadyConfigured =
                 existing.getShootingStages() != null
                         && existing.getShotsPerStage() != null;
 
-        // Protect existing results from incompatible changes
+        // Protect existing configuration
 
-        if (!results.isEmpty()
-                && (alreadyConfigured || lapsChanged)) {
+        if (started && (alreadyConfigured || lapsChanged)) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -538,60 +804,58 @@ public class CompetitionServiceImpl implements CompetitionService {
             );
         }
 
-        // Support older competitions without shooting configuration
+        // Support older competitions with missing configuration
 
-        for (var result : results) {
+        if (started) {
 
-            int completedLaps = result.getLaps() == null
-                    ? updated.getLaps()
-                    : result.getLaps();
+            var results = biathlonResultRepository
+                    .findByCompetitionId(existing.getId());
 
-            // Validate completed laps
+            for (var result : results) {
 
-            if (completedLaps < 0
-                    || completedLaps > updated.getLaps()) {
+                int completedLaps = result.getLaps() == null
+                        ? updated.getLaps()
+                        : result.getLaps();
 
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Existing result contains an invalid number of laps."
-                );
+                if (completedLaps < 0
+                        || completedLaps > updated.getLaps()) {
+
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Existing result contains an invalid "
+                                    + "number of laps."
+                    );
+                }
+
+                if (Boolean.TRUE.equals(result.getFinished())
+                        && completedLaps != updated.getLaps()) {
+
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "A finished athlete must complete all laps."
+                    );
+                }
+
+                int possibleShots =
+                        updated.calculatePossibleShots(
+                                completedLaps
+                        );
+
+                if (result.getMisses() != null
+                        && result.getMisses() > possibleShots) {
+
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Existing missed shots exceed the possible "
+                                    + "shots for this configuration."
+                    );
+                }
+
+                result.setTotalShots(possibleShots);
             }
-
-            // Finished athletes must complete every lap
-
-            if (Boolean.TRUE.equals(result.getFinished())
-                    && completedLaps != updated.getLaps()) {
-
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "A finished athlete must complete all laps."
-                );
-            }
-
-            // Calculate possible shots based on completed laps
-
-            int possibleShots = updated.calculatePossibleShots(
-                    completedLaps
-            );
-
-            // Validate previously recorded misses
-
-            if (result.getMisses() != null
-                    && result.getMisses() > possibleShots) {
-
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Existing missed shots exceed the possible "
-                                + "shots for this configuration."
-                );
-            }
-
-            // Update existing result
-
-            result.setTotalShots(possibleShots);
         }
 
-        // Apply the new competition configuration
+        // Apply configuration
 
         existing.setLaps(
                 updated.getLaps()
